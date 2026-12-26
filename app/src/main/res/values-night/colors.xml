@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- FinSight Semantic Night Theme Colors -->
+    <color name="fs_bg_screen">#090E1A</color>
+    <color name="fs_bg_card">#111827</color>
+    <color name="fs_bg_card_elevated">#1E293B</color>
+    <color name="fs_bg_input">#1E293B</color>
+    <color name="fs_stroke_subtle">#293548</color>
+    <color name="fs_divider">#1F2937</color>
+
+    <color name="fs_text_primary">#F8FAFC</color>
+    <color name="fs_text_secondary">#94A3B8</color>
+    <color name="fs_text_hint">#64748B</color>
+
+    <color name="fs_accent">#60A5FA</color>
+    <color name="fs_accent_soft">#1E3A8A</color>
+    <color name="fs_income">#34D399</color>
+    <color name="fs_income_soft">#064E3B</color>
+    <color name="fs_expense">#F87171</color>
+    <color name="fs_expense_soft">#7F1D1D</color>
+    <color name="fs_warning">#FBBF24</color>
+    <color name="fs_reversed">#A78BFA</color>
+    <color name="fs_status_badge_bg">#1E293B</color>
+
+    <color name="fs_hero_start">#0F172A</color>
+    <color name="fs_hero_mid">#172554</color>
+    <color name="fs_hero_end">#1D4ED8</color>
+    <color name="fs_hero_text">#FFFFFF</color>
+    <color name="fs_hero_subtext">#CBD5E1</color>
+</resources>

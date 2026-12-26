@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="22dp"
+    android:paddingTop="14dp"
+    android:paddingBottom="8dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Account Name"
+        android:textColor="@color/fs_text_secondary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/edtAccountName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/input_bg"
+        android:hint="e.g., HDFC Salary, SBI Savings"
+        android:inputType="textCapWords"
+        android:padding="12dp"
+        android:textColor="@color/fs_text_primary"
+        android:textColorHint="@color/fs_text_hint"
+        android:textSize="15sp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="Last 4 or 5 Digits of Account Number"
+        android:textColor="@color/fs_text_secondary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/edtAccountDigits"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/input_bg"
+        android:hint="e.g., 1234 or 56789"
+        android:inputType="number"
+        android:maxLength="5"
+        android:padding="12dp"
+        android:textColor="@color/fs_text_primary"
+        android:textColorHint="@color/fs_text_hint"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="Initial Starting Balance (₹)"
+        android:textColor="@color/fs_text_secondary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/edtInitialBalance"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/input_bg"
+        android:hint="0.00"
+        android:inputType="numberDecimal"
+        android:padding="12dp"
+        android:textColor="@color/fs_text_primary"
+        android:textColorHint="@color/fs_text_hint"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+</LinearLayout>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="purple_200">#FF60A5FA</color>
+    <color name="purple_500">#FF2563EB</color>
+    <color name="purple_700">#FF1D4ED8</color>
+    <color name="teal_200">#FF34D399</color>
+    <color name="teal_700">#FF10B981</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+
+    <!-- FinSight Semantic Day Theme Colors -->
+    <color name="fs_bg_screen">#F1F5F9</color>
+    <color name="fs_bg_card">#FFFFFF</color>
+    <color name="fs_bg_card_elevated">#F8FAFC</color>
+    <color name="fs_bg_input">#F8FAFC</color>
+    <color name="fs_stroke_subtle">#E2E8F0</color>
+    <color name="fs_divider">#E2E8F0</color>
+
+    <color name="fs_text_primary">#0F172A</color>
+    <color name="fs_text_secondary">#64748B</color>
+    <color name="fs_text_hint">#94A3B8</color>
+
+    <color name="fs_accent">#2563EB</color>
+    <color name="fs_accent_soft">#DBEAFE</color>
+    <color name="fs_income">#16A34A</color>
+    <color name="fs_income_soft">#DCFCE7</color>
+    <color name="fs_expense">#DC2626</color>
+    <color name="fs_expense_soft">#FEE2E2</color>
+    <color name="fs_warning">#D97706</color>
+    <color name="fs_reversed">#7C3AED</color>
+    <color name="fs_status_badge_bg">#EEF2FF</color>
+
+    <color name="fs_hero_start">#0B132B</color>
+    <color name="fs_hero_mid">#172554</color>
+    <color name="fs_hero_end">#1E40AF</color>
+    <color name="fs_hero_text">#FFFFFF</color>
+    <color name="fs_hero_subtext">#CBD5E1</color>
+</resources>
