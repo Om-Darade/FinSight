@@ -105,21 +105,42 @@
         </LinearLayout>
     </HorizontalScrollView>
 
-    <!-- Account Filter -->
+    <!-- Account & Category Filters -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:background="@drawable/input_bg"
-        android:paddingHorizontal="6dp">
+        android:orientation="horizontal">
 
-        <Spinner
-            android:id="@+id/spinnerAccountFilter"
-            android:layout_width="match_parent"
-            android:layout_height="44dp" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/input_bg"
+            android:paddingHorizontal="4dp">
+
+            <Spinner
+                android:id="@+id/spinnerAccountFilter"
+                android:layout_width="match_parent"
+                android:layout_height="42dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/input_bg"
+            android:paddingHorizontal="4dp">
+
+            <Spinner
+                android:id="@+id/spinnerCategoryFilter"
+                android:layout_width="match_parent"
+                android:layout_height="42dp" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Date Filter Bar -->
+    <!-- Date Range Filter Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -131,11 +152,31 @@
             android:id="@+id/btnFilterDate"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="6dp"
             android:layout_weight="1"
-            android:text="Filter by Date: Any"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="From: Any"
             android:textAllCaps="false"
             android:textColor="@color/fs_text_primary"
+            android:textSize="12sp"
+            app:backgroundTint="@color/fs_bg_card"
+            app:cornerRadius="12dp"
+            app:strokeColor="@color/fs_stroke_subtle" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnFilterToDate"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:text="To: Any"
+            android:textAllCaps="false"
+            android:textColor="@color/fs_text_primary"
+            android:textSize="12sp"
             app:backgroundTint="@color/fs_bg_card"
             app:cornerRadius="12dp"
             app:strokeColor="@color/fs_stroke_subtle" />

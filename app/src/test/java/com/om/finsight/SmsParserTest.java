@@ -1,5 +1,6 @@
 package com.om.finsight;
 
+import com.om.finsight.models.CategoryRule;
 import com.om.finsight.models.Transaction;
 import com.om.finsight.parser.SmsParser;
 import com.om.finsight.validation.DuplicateChecker;
@@ -7,7 +8,10 @@ import com.om.finsight.validation.TransactionValidator;
 
 import org.junit.Test;
 
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.Assert.*;
 
@@ -182,5 +186,48 @@ public class SmsParserTest {
 
         assertEquals("56789", t1.getAccount());
         assertEquals("98765", t2.getAccount());
+    }
+
+    @Test
+    public void groupsQuickCommerceMedicalFoodAndUnknownMerchants() {
+        Transaction zepto = SmsParser.parseSMS("Rs. 240 paid to ZEPTO via UPI.");
+        Transaction blinkit = SmsParser.parseSMS("Rs. 380 debited for UPI payment to BLINKIT.");
+        Transaction apollo = SmsParser.parseSMS("Rs. 620 paid to APOLLO PHARMACY via UPI.");
+        Transaction zomato = SmsParser.parseSMS("Rs. 310 paid to ZOMATO via UPI.");
+        Transaction amazon = SmsParser.parseSMS("Rs. 999 spent on Card ending 4321 at AMAZON.");
+        Transaction unknownFriend = SmsParser.parseSMS("Rs. 500 paid to RAHUL via UPI.");
+        Transaction receivedFriend = SmsParser.parseSMS("RAHUL sent you Rs. 300 via UPI.");
+
+        assertEquals("Quick Commerce", zepto.getCategory());
+        assertEquals("Quick Commerce", blinkit.getCategory());
+        assertEquals("Medical & Health", apollo.getCategory());
+        assertEquals("Food & Dining", zomato.getCategory());
+        assertEquals("Online Purchases", amazon.getCategory());
+        assertEquals("Uncategorized", unknownFriend.getCategory());
+        assertEquals("RAHUL", unknownFriend.getMerchant());
+        assertEquals(Transaction.TYPE_INCOME, receivedFriend.getType());
+        assertEquals("RAHUL", receivedFriend.getMerchant());
+    }
+
+    @Test
+    public void appliesCustomCategoriesAndLearnedMerchantRules() {
+        CategoryRule gymRule = new CategoryRule("Gym", Transaction.TYPE_EXPENSE, "cult, fitness");
+        Transaction gym = SmsParser.parseSMS(
+                "Rs. 1500 paid to CULT FIT via UPI.",
+                new Date(),
+                Collections.singletonList(gymRule),
+                null
+        );
+        assertEquals("Gym", gym.getCategory());
+
+        Map<String, String> learned = new HashMap<>();
+        learned.put("rahul", "Friends & People");
+        Transaction friend = SmsParser.parseSMS(
+                "Rs. 400 paid to RAHUL via UPI.",
+                new Date(),
+                null,
+                learned
+        );
+        assertEquals("Friends & People", friend.getCategory());
     }
 }

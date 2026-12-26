@@ -8,6 +8,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.om.finsight.models.BankAccount;
+import com.om.finsight.models.CategoryRule;
+import com.om.finsight.models.PersonSummary;
 import com.om.finsight.models.Transaction;
 import com.om.finsight.parser.SmsInboxReader;
 import com.om.finsight.repositories.TransactionRepository;
@@ -213,5 +215,80 @@ public class DatabaseAndRepositoryTest {
 
         assertEquals(1, repository.getFilteredTransactions("All", null, "1234").size());
         assertEquals(1, repository.getFilteredTransactions("All", null, "56789").size());
+    }
+
+    @Test
+    public void syncInboxMessagesRespectsCutoffDateAndIgnoresOlderSms() {
+        long dec25 = 1798156800000L; // earlier
+        long dec26Start = 1798243200000L; // cutoff
+        long dec26Noon = dec26Start + 43200000L;
+
+        List<SmsInboxReader.InboxSmsMessage> batch = Arrays.asList(
+                new SmsInboxReader.InboxSmsMessage("HDFCBK", "Rs. 999 debited from A/c XX1234 towards ZOMATO.", dec25),
+                new SmsInboxReader.InboxSmsMessage("HDFCBK", "Rs. 350 debited from A/c XX1234 towards SWIGGY.", dec26Noon)
+        );
+
+        TransactionRepository.InboxSyncSummary summary = repository.syncInboxMessages(batch, dec26Start);
+        assertEquals(1, summary.getScannedCount());
+        assertEquals(1, summary.getSavedCount());
+
+        List<Transaction> all = repository.getAllTransactions();
+        assertEquals(1, all.size());
+        assertEquals(350.0, all.get(0).getAmount(), 0.001);
+    }
+
+    @Test
+    public void categoryLearningCustomTypesAndPeopleDateLedgerWorkEndToEnd() {
+        // 1. Custom category with keywords
+        assertTrue(repository.addCustomCategory(new CategoryRule("Gym", Transaction.TYPE_EXPENSE, "cult,gym")) > 0);
+        TransactionRepository.ProcessSmsResult gymRes = repository.processAndSaveSms(
+                "Rs. 1500 paid to CULT FIT on 25-12-2026 via UPI."
+        );
+        assertEquals("Gym", gymRes.getTransaction().getCategory());
+
+        // 2. Quick Commerce grouping
+        TransactionRepository.ProcessSmsResult zeptoRes = repository.processAndSaveSms(
+                "Rs. 250 paid to ZEPTO on 25-12-2026 via UPI."
+        );
+        TransactionRepository.ProcessSmsResult blinkitRes = repository.processAndSaveSms(
+                "Rs. 300 paid to BLINKIT on 26-12-2026 via UPI."
+        );
+        assertEquals("Quick Commerce", zeptoRes.getTransaction().getCategory());
+        assertEquals("Quick Commerce", blinkitRes.getTransaction().getCategory());
+
+        // 3. Unknown friend goes to Uncategorized (Review), user labels -> learned rule applies next time!
+        TransactionRepository.ProcessSmsResult ramesh1 = repository.processAndSaveSms(
+                "Rs. 500 paid to RAMESH on 25-12-2026 via UPI."
+        );
+        assertEquals("Uncategorized", ramesh1.getTransaction().getCategory());
+        assertEquals(1, repository.getFilteredTransactions(Transaction.STATUS_NEEDS_REVIEW, null, null).size());
+
+        Transaction rameshTxn = ramesh1.getTransaction();
+        rameshTxn.setCategory("Friends & People");
+        assertTrue(repository.updateTransaction(rameshTxn));
+        assertEquals(0, repository.getFilteredTransactions(Transaction.STATUS_NEEDS_REVIEW, null, null).size());
+
+        // Next SMS from RAMESH auto-classifies as Friends & People
+        TransactionRepository.ProcessSmsResult ramesh2 = repository.processAndSaveSms(
+                "RAMESH sent you Rs. 200 on 26-12-2026 via UPI."
+        );
+        assertEquals("Friends & People", ramesh2.getTransaction().getCategory());
+
+        // 4. Date-filtered People Ledger totals for RAMESH
+        List<PersonSummary> allDates = repository.getPeopleSummaries(null, null, "Friends & People");
+        assertEquals(1, allDates.size());
+        assertEquals(500.0, allDates.get(0).getTotalPaid(), 0.001);
+        assertEquals(200.0, allDates.get(0).getTotalReceived(), 0.001);
+
+        List<PersonSummary> dec26Only = repository.getPeopleSummaries("2026-12-26", "2026-12-26", "Friends & People");
+        assertEquals(1, dec26Only.size());
+        assertEquals(0.0, dec26Only.get(0).getTotalPaid(), 0.001);
+        assertEquals(200.0, dec26Only.get(0).getTotalReceived(), 0.001);
+
+        // 5. Sub-sections inside Quick Commerce (Blinkit, Zepto)
+        List<PersonSummary> qcSubs = repository.getCategoryMerchantBreakdown("Quick Commerce", null, null);
+        assertEquals(2, qcSubs.size());
+        assertEquals("BLINKIT", qcSubs.get(0).getName());
+        assertEquals("ZEPTO", qcSubs.get(1).getName());
     }
 }

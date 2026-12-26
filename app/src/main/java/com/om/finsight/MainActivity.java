@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Main financial dashboard displaying animated SQLite totals, Day/Night toggle,
+ * Main financial dashboard centered on user bank accounts, Day/Night toggle,
  * quick actions, review alerts, and recent transactions.
  */
 public class MainActivity extends AppCompatActivity {
@@ -33,7 +33,6 @@ public class MainActivity extends AppCompatActivity {
 
     private TransactionRepository repository;
 
-    private TextView txtBalance;
     private TextView txtTransactionCount;
     private TextView txtReviewBanner;
     private TextView txtIncome;
@@ -58,7 +57,6 @@ public class MainActivity extends AppCompatActivity {
 
         repository = new TransactionRepository(this);
 
-        txtBalance = findViewById(R.id.txtBalance);
         txtTransactionCount = findViewById(R.id.txtTransactionCount);
         txtReviewBanner = findViewById(R.id.txtReviewBanner);
         txtIncome = findViewById(R.id.txtIncome);
@@ -93,6 +91,10 @@ public class MainActivity extends AppCompatActivity {
         txtReviewBanner.setOnClickListener(v -> openHistory(Transaction.STATUS_NEEDS_REVIEW));
         findViewById(R.id.txtManageAccounts).setOnClickListener(v ->
                 UiEffects.startWithSlide(this, new Intent(this, AccountsActivity.class)));
+        findViewById(R.id.btnCategoryGroups).setOnClickListener(v ->
+                UiEffects.startWithSlide(this, new Intent(this, CategoriesActivity.class)));
+        findViewById(R.id.btnPeopleLedger).setOnClickListener(v ->
+                UiEffects.startWithSlide(this, new Intent(this, PeopleLedgerActivity.class)));
         findViewById(R.id.btnSetupAccount).setOnClickListener(v ->
                 AccountDialogHelper.showAccountDialog(this, repository, null, this::refreshDashboard));
     }
@@ -103,7 +105,8 @@ public class MainActivity extends AppCompatActivity {
         refreshDashboard();
         if (!hasPlayedEntrance) {
             hasPlayedEntrance = true;
-            UiEffects.animateEntrance(findViewById(R.id.cardBalance), 0);
+            UiEffects.animateEntrance(findViewById(R.id.cardSetupAccounts), 0);
+            UiEffects.animateEntrance(findViewById(R.id.scrollAccountChips), 0);
             UiEffects.animateEntrance(findViewById(R.id.layoutSummaryCards), 60);
             UiEffects.animateEntrance(findViewById(R.id.cardOverview), 110);
             UiEffects.animateEntrance(findViewById(R.id.layoutQuickActions), 150);
@@ -119,7 +122,6 @@ public class MainActivity extends AppCompatActivity {
     private void refreshDashboard() {
         FinanceCalculator.FinanceSummary summary = repository.getFinanceSummary();
 
-        UiEffects.animateCurrency(txtBalance, summary.getBalance());
         UiEffects.animateCurrency(txtIncome, summary.getTotalIncome());
         UiEffects.animateCurrency(txtExpense, summary.getTotalExpenses());
         txtTransactionCount.setText(buildCountText(summary));

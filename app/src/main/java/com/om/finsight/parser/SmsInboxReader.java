@@ -16,6 +16,7 @@ import java.util.List;
 public class SmsInboxReader {
 
     public static final int DEFAULT_MAX_MESSAGES = 200;
+    public static final int DATE_FILTERED_MAX_MESSAGES = 500;
 
     public static final class InboxSmsMessage {
         private final String sender;
@@ -45,6 +46,16 @@ public class SmsInboxReader {
     }
 
     public static List<InboxSmsMessage> readRecentInboxMessages(Context context, int maxMessages) {
+        return readInboxMessages(context, maxMessages, null);
+    }
+
+    /**
+     * Reads inbox messages optionally restricted to those received on or after fromDateStartMillis.
+     */
+    public static List<InboxSmsMessage> readInboxMessages(
+            Context context,
+            int maxMessages,
+            Long fromDateStartMillis) {
         List<InboxSmsMessage> messages = new ArrayList<>();
         if (context == null || maxMessages <= 0) {
             return messages;
@@ -57,11 +68,17 @@ public class SmsInboxReader {
                 Telephony.Sms.BODY,
                 Telephony.Sms.DATE
         };
+        String selection = null;
+        String[] selectionArgs = null;
+        if (fromDateStartMillis != null && fromDateStartMillis > 0) {
+            selection = Telephony.Sms.DATE + " >= ?";
+            selectionArgs = new String[]{String.valueOf(fromDateStartMillis)};
+        }
         String sortOrder = Telephony.Sms.DATE + " DESC";
 
         Cursor cursor = null;
         try {
-            cursor = resolver.query(inboxUri, projection, null, null, sortOrder);
+            cursor = resolver.query(inboxUri, projection, selection, selectionArgs, sortOrder);
             if (cursor == null) {
                 return messages;
             }

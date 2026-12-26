@@ -7,13 +7,16 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
 import com.om.finsight.models.BankAccount;
+import com.om.finsight.models.CategoryRule;
 import com.om.finsight.models.Transaction;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * SQLite persistence helper for finsight.db managing transactions CRUD, queries, and migrations.
@@ -21,11 +24,13 @@ import java.util.Locale;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "finsight.db";
-    private static final int DATABASE_VERSION = 4;
+    private static final int DATABASE_VERSION = 5;
 
     public static final String TABLE_TRANSACTIONS = "transactions";
     public static final String TABLE_DISMISSED_SMS = "dismissed_sms";
     public static final String TABLE_ACCOUNTS = "accounts";
+    public static final String TABLE_CUSTOM_CATEGORIES = "custom_categories";
+    public static final String TABLE_MERCHANT_RULES = "merchant_rules";
 
     public static final String COL_ID = "id";
     public static final String COL_TYPE = "type";
@@ -73,6 +78,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL(createTable);
         createDismissedSmsTable(db);
         createAccountsTable(db);
+        createCategoryTables(db);
         createIndexes(db);
     }
 
@@ -103,6 +109,21 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         if (oldVersion < 4) {
             createAccountsTable(db);
         }
+        if (oldVersion < 5) {
+            createCategoryTables(db);
+        }
+    }
+
+    private void createCategoryTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_CUSTOM_CATEGORIES + " ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "name TEXT NOT NULL UNIQUE, "
+                + "type TEXT NOT NULL DEFAULT 'Expense', "
+                + "keywords TEXT)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE_MERCHANT_RULES + " ("
+                + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "merchant_key TEXT NOT NULL UNIQUE, "
+                + "category TEXT NOT NULL)");
     }
 
     private void createAccountsTable(SQLiteDatabase db) {
@@ -258,6 +279,16 @@ public class DatabaseHelper extends SQLiteOpenHelper {
     }
 
     public List<Transaction> getFilteredTransactions(String typeFilter, String dateFilter, String accountDigitsFilter) {
+        return getFilteredTransactions(typeFilter, dateFilter, dateFilter, accountDigitsFilter, null, null);
+    }
+
+    public List<Transaction> getFilteredTransactions(
+            String typeFilter,
+            String fromDate,
+            String toDate,
+            String accountDigitsFilter,
+            String categoryFilter,
+            String exactPayeeName) {
         List<String> clauses = new ArrayList<>();
         List<String> args = new ArrayList<>();
 
@@ -270,14 +301,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 clauses.add(COL_TYPE + " = ?");
                 args.add(Transaction.TYPE_EXPENSE);
             } else if (Transaction.STATUS_NEEDS_REVIEW.equalsIgnoreCase(typeFilter)) {
-                clauses.add(COL_STATUS + " = ?");
+                clauses.add("(" + COL_STATUS + " = ? OR " + COL_CATEGORY + " = ?)");
                 args.add(Transaction.STATUS_NEEDS_REVIEW);
+                args.add("Uncategorized");
             }
         }
 
-        if (dateFilter != null && !dateFilter.trim().isEmpty()) {
-            clauses.add(COL_DATE + " = ?");
-            args.add(dateFilter.trim());
+        if (fromDate != null && !fromDate.trim().isEmpty()) {
+            clauses.add(COL_DATE + " >= ?");
+            args.add(fromDate.trim());
+        }
+
+        if (toDate != null && !toDate.trim().isEmpty()) {
+            clauses.add(COL_DATE + " <= ?");
+            args.add(toDate.trim());
+        }
+
+        if (categoryFilter != null && !categoryFilter.trim().isEmpty()) {
+            clauses.add("LOWER(" + COL_CATEGORY + ") = LOWER(?)");
+            args.add(categoryFilter.trim());
+        }
+
+        if (exactPayeeName != null && !exactPayeeName.trim().isEmpty()) {
+            clauses.add("LOWER(TRIM(COALESCE(" + COL_MERCHANT + ", ''))) = LOWER(?)");
+            args.add(exactPayeeName.trim());
         }
 
         if (accountDigitsFilter != null && !accountDigitsFilter.trim().isEmpty()) {
@@ -292,6 +339,85 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         String selection = clauses.isEmpty() ? null : android.text.TextUtils.join(" AND ", clauses);
         String[] selectionArgs = args.isEmpty() ? null : args.toArray(new String[0]);
         return queryTransactions(selection, selectionArgs, null);
+    }
+
+    // ---------- Custom Categories & Learned Merchant Rules ----------
+
+    public long insertCustomCategory(CategoryRule rule) {
+        if (rule == null || rule.getName().isEmpty()) {
+            return -1;
+        }
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("name", rule.getName());
+        cv.put("type", nonEmptyOrDefault(rule.getType(), Transaction.TYPE_EXPENSE));
+        cv.put("keywords", rule.getKeywords());
+        long id = db.insertWithOnConflict(TABLE_CUSTOM_CATEGORIES, null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+        if (id != -1) {
+            rule.setId(id);
+        }
+        return id;
+    }
+
+    public boolean deleteCustomCategory(long id) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        return db.delete(TABLE_CUSTOM_CATEGORIES, "id = ?", new String[]{String.valueOf(id)}) > 0;
+    }
+
+    public List<CategoryRule> getCustomCategories() {
+        List<CategoryRule> list = new ArrayList<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor cursor = null;
+        try {
+            cursor = db.query(TABLE_CUSTOM_CATEGORIES, null, null, null, null, null, "name ASC");
+            while (cursor.moveToNext()) {
+                CategoryRule rule = new CategoryRule();
+                rule.setId(cursor.getLong(cursor.getColumnIndexOrThrow("id")));
+                rule.setName(cursor.getString(cursor.getColumnIndexOrThrow("name")));
+                rule.setType(cursor.getString(cursor.getColumnIndexOrThrow("type")));
+                rule.setKeywords(cursor.getString(cursor.getColumnIndexOrThrow("keywords")));
+                list.add(rule);
+            }
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+        return list;
+    }
+
+    public void saveMerchantRule(String merchantName, String category) {
+        if (merchantName == null || merchantName.trim().isEmpty()
+                || category == null || category.trim().isEmpty()
+                || "Uncategorized".equalsIgnoreCase(category.trim())) {
+            return;
+        }
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put("merchant_key", merchantName.trim().toLowerCase(Locale.US));
+        cv.put("category", category.trim());
+        db.insertWithOnConflict(TABLE_MERCHANT_RULES, null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public Map<String, String> getMerchantRulesMap() {
+        Map<String, String> map = new HashMap<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+        Cursor cursor = null;
+        try {
+            cursor = db.query(TABLE_MERCHANT_RULES, null, null, null, null, null, null);
+            while (cursor.moveToNext()) {
+                String key = cursor.getString(cursor.getColumnIndexOrThrow("merchant_key"));
+                String cat = cursor.getString(cursor.getColumnIndexOrThrow("category"));
+                if (key != null && cat != null) {
+                    map.put(key.trim().toLowerCase(Locale.US), cat);
+                }
+            }
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+        return map;
     }
 
     // ---------- Bank Accounts CRUD ----------

@@ -68,51 +68,115 @@
                 app:strokeColor="@color/fs_stroke_subtle" />
         </LinearLayout>
 
-        <!-- Hero Balance Card -->
+        <!-- My Accounts Header -->
         <LinearLayout
-            android:id="@+id/cardBalance"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:background="@drawable/balance_bg"
-            android:elevation="4dp"
-            android:orientation="vertical"
-            android:padding="22dp">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="Total Balance"
-                android:textColor="@color/fs_hero_subtext"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/txtBalance"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="₹ 0.00"
-                android:textColor="@color/fs_hero_text"
-                android:textSize="34sp"
+                android:layout_weight="1"
+                android:text="My Accounts"
+                android:textColor="@color/fs_text_primary"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/txtTransactionCount"
+                android:id="@+id/txtManageAccounts"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="0 transactions recorded"
+                android:padding="4dp"
+                android:text="Manage →"
+                android:textColor="@color/fs_accent"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Hero Setup Prompt When No Accounts Exist -->
+        <LinearLayout
+            android:id="@+id/cardSetupAccounts"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/balance_bg"
+            android:elevation="4dp"
+            android:orientation="vertical"
+            android:padding="20dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Add Your Bank Account"
+                android:textColor="@color/fs_hero_text"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Enter your account name, last 4–5 digits, and starting balance. Transactions will update your accounts automatically."
                 android:textColor="@color/fs_hero_subtext"
                 android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSetupAccount"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginTop="14dp"
+                android:text="+ Add Account"
+                android:textAllCaps="false"
+                android:textColor="@color/fs_hero_start"
+                android:textStyle="bold"
+                app:backgroundTint="@color/white"
+                app:cornerRadius="12dp" />
+        </LinearLayout>
+
+        <!-- Account Cards Strip -->
+        <HorizontalScrollView
+            android:id="@+id/scrollAccountChips"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/accountChipsContainer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Transaction Count & Review Alert -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/txtTransactionCount"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="0 transactions recorded"
+                android:textColor="@color/fs_text_secondary"
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/txtReviewBanner"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
                 android:background="@drawable/status_badge_bg"
                 android:paddingHorizontal="10dp"
-                android:paddingVertical="5dp"
+                android:paddingVertical="4dp"
                 android:text="Needs review"
                 android:textColor="@color/fs_accent"
                 android:textSize="12sp"
@@ -226,88 +290,6 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <!-- My Accounts Section -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="My Accounts"
-                android:textColor="@color/fs_text_primary"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/txtManageAccounts"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:padding="4dp"
-                android:text="Manage →"
-                android:textColor="@color/fs_accent"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Onboarding Prompt When No Accounts Exist -->
-        <LinearLayout
-            android:id="@+id/cardSetupAccounts"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/card_bg"
-            android:orientation="vertical"
-            android:padding="16dp"
-            android:visibility="gone">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Track balances per bank account"
-                android:textColor="@color/fs_text_primary"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="Add your account name, last 4–5 digits, and starting balance to separate transactions automatically."
-                android:textColor="@color/fs_text_secondary"
-                android:textSize="12sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSetupAccount"
-                android:layout_width="wrap_content"
-                android:layout_height="44dp"
-                android:layout_marginTop="10dp"
-                android:text="+ Add Bank Account"
-                android:textAllCaps="false"
-                android:textColor="@color/white"
-                app:backgroundTint="@color/fs_accent"
-                app:cornerRadius="12dp" />
-        </LinearLayout>
-
-        <HorizontalScrollView
-            android:id="@+id/scrollAccountChips"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:scrollbars="none"
-            android:visibility="gone">
-
-            <LinearLayout
-                android:id="@+id/accountChipsContainer"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
-
         <!-- Quick Actions -->
         <TextView
             android:layout_width="wrap_content"
@@ -381,6 +363,39 @@
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
                     android:text="History"
+                    android:textAllCaps="false"
+                    android:textColor="@color/fs_text_primary"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="@color/fs_stroke_subtle" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnCategoryGroups"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="Categories"
+                    android:textAllCaps="false"
+                    android:textColor="@color/fs_text_primary"
+                    app:cornerRadius="14dp"
+                    app:strokeColor="@color/fs_stroke_subtle" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPeopleLedger"
+                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="People &amp; Friends"
                     android:textAllCaps="false"
                     android:textColor="@color/fs_text_primary"
                     app:cornerRadius="14dp"

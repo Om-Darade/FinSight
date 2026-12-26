@@ -1,17 +1,20 @@
 package com.om.finsight.parser;
 
+import com.om.finsight.models.CategoryRule;
 import com.om.finsight.models.Transaction;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Parses bank and payment SMS messages into structured Transaction objects.
- * Compatible with Android minSdk 23+ without java.time dependencies.
+ * Parses bank and payment SMS messages into structured Transaction objects,
+ * applying smart category grouping, custom category keywords, and learned merchant rules.
  */
 public class SmsParser {
 
@@ -31,12 +34,17 @@ public class SmsParser {
     );
 
     private static final Pattern MERCHANT_PATTERN = Pattern.compile(
-            "(?:transaction\\s+to|payment\\s+to|\\bpaid\\s+to|\\bsent\\s+to|\\bfrom|\\bat|\\btowards|\\bto)\\s+"
+            "(?:transaction\\s+to|transfer\\s+to|payment\\s+to|\\bpaid\\s+to|\\bsent\\s+to|\\bfrom|\\bat|\\btowards|\\bto)\\s+"
                     + "([A-Za-z0-9][A-Za-z0-9 &._-]*?)"
                     + "(?=\\s+(?:has\\s+(?:been\\s+)?(?:failed|reversed|declined|succeeded|completed)|"
                     + "was\\s+(?:failed|successful|reversed|declined|completed)|"
                     + "is\\s+(?:pending|processing|successful|failed|declined|reversed)|"
                     + "on|dated|at|via|using|through|ref|utr|txn)\\b|[.,;]|$)",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private static final Pattern SENT_YOU_PATTERN = Pattern.compile(
+            "^([A-Za-z][A-Za-z0-9 &._-]{1,30}?)\\s+sent\\s+you\\b",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -48,17 +56,22 @@ public class SmsParser {
     private SmsParser() {
     }
 
-    /**
-     * Parses a raw SMS message into a Transaction. Returns null if input is blank.
-     */
     public static Transaction parseSMS(String sms) {
-        return parseSMS(sms, new Date());
+        return parseSMS(sms, new Date(), null, null);
+    }
+
+    public static Transaction parseSMS(String sms, Date receivedAt) {
+        return parseSMS(sms, receivedAt, null, null);
     }
 
     /**
-     * Overload accepting a reference timestamp for deterministic testing.
+     * Parses a raw SMS with optional user-defined category rules and learned merchant mappings.
      */
-    public static Transaction parseSMS(String sms, Date receivedAt) {
+    public static Transaction parseSMS(
+            String sms,
+            Date receivedAt,
+            List<CategoryRule> customCategories,
+            Map<String, String> learnedMerchantRules) {
         if (sms == null || sms.trim().isEmpty()) {
             return null;
         }
@@ -73,7 +86,6 @@ public class SmsParser {
         String status = detectStatus(lowerSms);
         String type = isOtpOrPromo ? Transaction.TYPE_UNKNOWN : detectType(lowerSms);
 
-        // If message has valid money + banking context but unclear direction, flag for review.
         if (!isOtpOrPromo && amount > 0 && Transaction.TYPE_UNKNOWN.equals(type) && hasFinancialContext(lowerSms)) {
             status = Transaction.STATUS_NEEDS_REVIEW;
         }
@@ -84,7 +96,14 @@ public class SmsParser {
         String referenceId = extractGroup(REF_PATTERN, trimmedSms);
         String paymentSource = detectPaymentSource(lowerSms, type);
         String merchant = extractMerchant(trimmedSms);
-        String category = classifyCategory(lowerSms, type, paymentSource);
+        String category = classifyCategory(
+                lowerSms,
+                type,
+                paymentSource,
+                merchant,
+                customCategories,
+                learnedMerchantRules
+        );
         String description = buildDescription(merchant, paymentSource, category, type, account, lowerSms);
 
         Transaction transaction = new Transaction(
@@ -177,21 +196,24 @@ public class SmsParser {
         if (lowerSms.contains("refund")) {
             return Transaction.TYPE_REFUND;
         }
+        if (lowerSms.contains("credited")
+                || lowerSms.contains("received")
+                || lowerSms.contains("deposited")
+                || lowerSms.contains("sent you")
+                || lowerSms.contains("salary")) {
+            return Transaction.TYPE_INCOME;
+        }
         if (lowerSms.contains("debited")
                 || lowerSms.contains("spent")
                 || lowerSms.contains("withdrawn")
                 || lowerSms.contains("deducted")
                 || lowerSms.contains("paid")
+                || lowerSms.contains("sent")
+                || lowerSms.contains("transferred")
                 || lowerSms.contains("payment of")
                 || lowerSms.contains("payment to")
                 || lowerSms.contains("purchase")) {
             return Transaction.TYPE_EXPENSE;
-        }
-        if (lowerSms.contains("credited")
-                || lowerSms.contains("received")
-                || lowerSms.contains("deposited")
-                || lowerSms.contains("salary")) {
-            return Transaction.TYPE_INCOME;
         }
         return Transaction.TYPE_UNKNOWN;
     }
@@ -221,18 +243,42 @@ public class SmsParser {
         return "Bank Account";
     }
 
-    private static String classifyCategory(String lowerSms, String type, String paymentSource) {
+    private static String classifyCategory(
+            String lowerSms,
+            String type,
+            String paymentSource,
+            String merchant,
+            List<CategoryRule> customCategories,
+            Map<String, String> learnedMerchantRules) {
         if (Transaction.TYPE_UNKNOWN.equals(type)) {
             return "Uncategorized";
         }
         if (Transaction.TYPE_REFUND.equals(type)) {
             return "Refund";
         }
+
+        // 1. Learned exact merchant rule takes highest priority for consistency with user edits.
+        if (learnedMerchantRules != null && merchant != null && !merchant.trim().isEmpty()) {
+            String learned = learnedMerchantRules.get(merchant.trim().toLowerCase(Locale.US));
+            if (learned != null && !learned.trim().isEmpty()) {
+                return learned.trim();
+            }
+        }
+
+        // 2. Custom user-defined categories with matching keywords.
+        if (customCategories != null) {
+            for (CategoryRule rule : customCategories) {
+                if (rule != null && rule.matchesText(lowerSms)) {
+                    return rule.getName();
+                }
+            }
+        }
+
         if (Transaction.TYPE_INCOME.equals(type)) {
             if (lowerSms.contains("salary") || lowerSms.contains("payroll")) {
                 return "Salary";
             }
-            if ("UPI".equals(paymentSource) || lowerSms.contains("received")) {
+            if ("UPI".equals(paymentSource) || lowerSms.contains("received") || lowerSms.contains("sent you")) {
                 return "Money Received";
             }
             if (lowerSms.contains("credited") || lowerSms.contains("deposited")) {
@@ -241,39 +287,69 @@ public class SmsParser {
             return "Other Income";
         }
 
-        // Expense classification
+        // 3. Built-in Expense Category Groups
+        if (containsAny(lowerSms, "zepto", "blinkit", "instamart", "bigbasket", "bb now", "dunzo")) {
+            return "Quick Commerce";
+        }
+        if (containsAny(lowerSms, "apollo", "pharmeasy", "1mg", "netmeds", "medplus",
+                "pharmacy", "medical", "medicine", "hospital", "clinic", "doctor", "diagnostic")) {
+            return "Medical & Health";
+        }
+        if (containsAny(lowerSms, "zomato", "swiggy", "dominos", "pizza", "kfc", "mcdonald",
+                "burger", "starbucks", "cafe", "restaurant", "bakery", "biryani", "food")) {
+            return "Food & Dining";
+        }
+        if (containsAny(lowerSms, "amazon", "flipkart", "myntra", "ajio", "meesho",
+                "nykaa", "tatacliq", "reliance digital", "online", "ecom", "order")) {
+            return "Online Purchases";
+        }
+        if (containsAny(lowerSms, "uber", "ola", "rapido", "irctc", "metro", "redbus",
+                "makemytrip", "goibibo", "petrol", "diesel", "fuel", "hpcl", "bpcl", "iocl", "fastag")) {
+            return "Travel & Transport";
+        }
+        if (containsAny(lowerSms, "netflix", "spotify", "hotstar", "prime video",
+                "bookmyshow", "pvr", "inox", "movie", "youtube")) {
+            return "Entertainment";
+        }
         if ("ATM".equals(paymentSource) || lowerSms.contains("withdrawn")) {
             return "ATM Withdrawals";
         }
-        if (lowerSms.contains("bill")
-                || lowerSms.contains("electricity")
-                || lowerSms.contains("water")
-                || lowerSms.contains("gas")
-                || lowerSms.contains("broadband")
-                || lowerSms.contains("recharge")
-                || lowerSms.contains("dth")
-                || lowerSms.contains("emi")) {
+        if (containsAny(lowerSms, "bill", "electricity", "water", "gas", "broadband",
+                "jio", "airtel", "bsnl", "recharge", "dth", "emi", "rent", "insurance")) {
             return "Bill Payments";
-        }
-        if ("UPI".equals(paymentSource)) {
-            return "UPI Payments";
         }
         if ("Debit Card".equals(paymentSource) || "Credit Card".equals(paymentSource)) {
             return "Debit Card Payments";
         }
-        if (lowerSms.contains("amazon")
-                || lowerSms.contains("flipkart")
-                || lowerSms.contains("myntra")
-                || lowerSms.contains("zomato")
-                || lowerSms.contains("swiggy")
-                || lowerSms.contains("online")
-                || lowerSms.contains("order")) {
-            return "Online Purchases";
+
+        // If an unknown person/merchant was detected (e.g., friend or local shop), mark Uncategorized for Review.
+        if (merchant != null && !merchant.trim().isEmpty()) {
+            return "Uncategorized";
+        }
+        if ("UPI".equals(paymentSource)) {
+            return "UPI Payments";
         }
         return "Other Outgoing";
     }
 
+    private static boolean containsAny(String text, String... keywords) {
+        for (String kw : keywords) {
+            if (text.contains(kw)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String extractMerchant(String sms) {
+        Matcher sentYou = SENT_YOU_PATTERN.matcher(sms);
+        if (sentYou.find()) {
+            String sender = sentYou.group(1);
+            if (sender != null && !sender.trim().isEmpty()) {
+                return sender.trim();
+            }
+        }
+
         Matcher matcher = MERCHANT_PATTERN.matcher(sms);
         while (matcher.find()) {
             String candidate = matcher.group(1);
@@ -282,7 +358,6 @@ public class SmsParser {
             }
             String cleaned = candidate.trim();
             String lower = cleaned.toLowerCase(Locale.US);
-            // Skip generic phrases like "your account" or "UPI payment" as merchant names.
             if (lower.startsWith("your ")
                     || lower.equals("account")
                     || lower.equals("upi payment")

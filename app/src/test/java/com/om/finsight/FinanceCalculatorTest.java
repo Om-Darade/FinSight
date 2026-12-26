@@ -1,6 +1,8 @@
 package com.om.finsight;
 
 import com.om.finsight.models.BankAccount;
+import com.om.finsight.models.CategorySummary;
+import com.om.finsight.models.PersonSummary;
 import com.om.finsight.models.Transaction;
 import com.om.finsight.utils.FinanceCalculator;
 import com.om.finsight.validation.TransactionValidator;
@@ -79,6 +81,45 @@ public class FinanceCalculatorTest {
         FinanceCalculator.FinanceSummary overall = FinanceCalculator.calculate(txns, accounts);
         assertEquals(15000.0, overall.getInitialBalance(), 0.001);
         assertEquals(15300.0, overall.getBalance(), 0.001); // 15000 + 2000 - 1700
+    }
+
+    @Test
+    public void calculatesCategoryGroupsAndPeopleLedgerTotals() {
+        Transaction zepto = new Transaction(200.0, Transaction.TYPE_EXPENSE, Transaction.STATUS_SUCCESS,
+                "Quick Commerce", "Zepto", "ZEPTO", "UPI", "", "1234", "2026-12-26", "10:00:00", null, Transaction.ORIGIN_SMS);
+        Transaction blinkit = new Transaction(300.0, Transaction.TYPE_EXPENSE, Transaction.STATUS_SUCCESS,
+                "Quick Commerce", "Blinkit", "BLINKIT", "UPI", "", "1234", "2026-12-26", "11:00:00", null, Transaction.ORIGIN_SMS);
+        Transaction paidRahul = new Transaction(500.0, Transaction.TYPE_EXPENSE, Transaction.STATUS_SUCCESS,
+                "Friends & People", "Rahul", "RAHUL", "UPI", "", "1234", "2026-12-26", "12:00:00", null, Transaction.ORIGIN_SMS);
+        Transaction recvRahul = new Transaction(200.0, Transaction.TYPE_INCOME, Transaction.STATUS_SUCCESS,
+                "Friends & People", "Rahul", "Rahul", "UPI", "", "1234", "2026-12-26", "13:00:00", null, Transaction.ORIGIN_SMS);
+
+        List<Transaction> txns = Arrays.asList(zepto, blinkit, paidRahul, recvRahul);
+
+        List<CategorySummary> cats = FinanceCalculator.calculateCategorySummaries(txns);
+        assertEquals(2, cats.size());
+        assertEquals("Friends & People", cats.get(0).getCategory());
+        assertEquals(500.0, cats.get(0).getTotalExpense(), 0.001);
+        assertEquals(200.0, cats.get(0).getTotalIncome(), 0.001);
+        assertEquals("Quick Commerce", cats.get(1).getCategory());
+        assertEquals(500.0, cats.get(1).getTotalExpense(), 0.001);
+
+        List<PersonSummary> people = FinanceCalculator.calculatePeopleSummaries(txns);
+        assertEquals(3, people.size());
+        PersonSummary rahul = people.get(0);
+        assertEquals("RAHUL", rahul.getName());
+        assertEquals(500.0, rahul.getTotalPaid(), 0.001);
+        assertEquals(200.0, rahul.getTotalReceived(), 0.001);
+        assertEquals(-300.0, rahul.getNetBalance(), 0.001);
+
+        List<PersonSummary> qcSubs = FinanceCalculator.calculateCategoryMerchantBreakdown(
+                Arrays.asList(zepto, blinkit)
+        );
+        assertEquals(2, qcSubs.size());
+        assertEquals("BLINKIT", qcSubs.get(0).getName());
+        assertEquals(300.0, qcSubs.get(0).getTotalPaid(), 0.001);
+        assertEquals("ZEPTO", qcSubs.get(1).getName());
+        assertEquals(200.0, qcSubs.get(1).getTotalPaid(), 0.001);
     }
 
     private Transaction makeTxn(double amount, String type, String status) {

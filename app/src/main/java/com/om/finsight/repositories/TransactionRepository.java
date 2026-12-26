@@ -4,6 +4,9 @@ import android.content.Context;
 
 import com.om.finsight.DatabaseHelper;
 import com.om.finsight.models.BankAccount;
+import com.om.finsight.models.CategoryRule;
+import com.om.finsight.models.CategorySummary;
+import com.om.finsight.models.PersonSummary;
 import com.om.finsight.models.Transaction;
 import com.om.finsight.parser.SmsInboxReader;
 import com.om.finsight.parser.SmsParser;
@@ -12,8 +15,12 @@ import com.om.finsight.validation.DuplicateChecker;
 import com.om.finsight.validation.TransactionValidator;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Coordinates SMS parsing, validation, duplicate checking, SQLite persistence, and calculations.
@@ -111,7 +118,9 @@ public class TransactionRepository {
     }
 
     private ProcessSmsResult processAndSaveSms(String rawSms, Date receivedAt, boolean skipDismissed) {
-        Transaction parsed = SmsParser.parseSMS(rawSms, receivedAt);
+        List<CategoryRule> customRules = dbHelper.getCustomCategories();
+        Map<String, String> merchantRules = dbHelper.getMerchantRulesMap();
+        Transaction parsed = SmsParser.parseSMS(rawSms, receivedAt, customRules, merchantRules);
         TransactionValidator.ValidationResult validation = TransactionValidator.validate(parsed);
 
         if (!validation.isValid()) {
@@ -164,19 +173,30 @@ public class TransactionRepository {
      * Caller must ensure READ_SMS permission has been granted.
      */
     public InboxSyncSummary syncFromDeviceInbox(Context context, int maxMessages) {
+        return syncFromDeviceInbox(context, maxMessages, null);
+    }
+
+    public InboxSyncSummary syncFromDeviceInbox(Context context, int maxMessages, Long fromDateStartMillis) {
         List<SmsInboxReader.InboxSmsMessage> messages =
-                SmsInboxReader.readRecentInboxMessages(context, maxMessages);
-        return syncInboxMessages(messages);
+                SmsInboxReader.readInboxMessages(context, maxMessages, fromDateStartMillis);
+        return syncInboxMessages(messages, fromDateStartMillis);
     }
 
     /**
      * Processes a batch of inbox messages (oldest first) while preserving deduplication rules.
      */
     public InboxSyncSummary syncInboxMessages(List<SmsInboxReader.InboxSmsMessage> messages) {
+        return syncInboxMessages(messages, null);
+    }
+
+    public InboxSyncSummary syncInboxMessages(
+            List<SmsInboxReader.InboxSmsMessage> messages,
+            Long fromDateStartMillis) {
         if (messages == null || messages.isEmpty()) {
             return new InboxSyncSummary(0, 0, 0, 0, 0);
         }
 
+        int scanned = 0;
         int saved = 0;
         int review = 0;
         int duplicates = 0;
@@ -186,9 +206,14 @@ public class TransactionRepository {
         for (int i = messages.size() - 1; i >= 0; i--) {
             SmsInboxReader.InboxSmsMessage msg = messages.get(i);
             if (msg == null || msg.getBody() == null) {
-                ignored++;
                 continue;
             }
+            if (fromDateStartMillis != null
+                    && fromDateStartMillis > 0
+                    && msg.getTimestampMillis() < fromDateStartMillis) {
+                continue;
+            }
+            scanned++;
             Date receivedAt = new Date(msg.getTimestampMillis());
             ProcessSmsResult result = processAndSaveSms(msg.getBody(), receivedAt, true);
             switch (result.getOutcome()) {
@@ -208,7 +233,7 @@ public class TransactionRepository {
             }
         }
 
-        return new InboxSyncSummary(messages.size(), saved, review, duplicates, ignored);
+        return new InboxSyncSummary(scanned, saved, review, duplicates, ignored);
     }
 
     public long saveManualTransaction(Transaction transaction) {
@@ -223,7 +248,13 @@ public class TransactionRepository {
     }
 
     public boolean updateTransaction(Transaction transaction) {
-        return dbHelper.updateTransaction(transaction);
+        boolean updated = dbHelper.updateTransaction(transaction);
+        if (updated && transaction != null
+                && transaction.getMerchant() != null
+                && !transaction.getMerchant().trim().isEmpty()) {
+            dbHelper.saveMerchantRule(transaction.getMerchant(), transaction.getCategory());
+        }
+        return updated;
     }
 
     public boolean deleteTransaction(long id) {
@@ -247,7 +278,19 @@ public class TransactionRepository {
     }
 
     public List<Transaction> getFilteredTransactions(String typeFilter, String dateFilter, String accountDigitsFilter) {
-        List<Transaction> base = dbHelper.getFilteredTransactions(typeFilter, dateFilter);
+        return getFilteredTransactions(typeFilter, dateFilter, dateFilter, accountDigitsFilter, null, null);
+    }
+
+    public List<Transaction> getFilteredTransactions(
+            String typeFilter,
+            String fromDate,
+            String toDate,
+            String accountDigitsFilter,
+            String categoryFilter,
+            String exactPayeeName) {
+        List<Transaction> base = dbHelper.getFilteredTransactions(
+                typeFilter, fromDate, toDate, null, categoryFilter, exactPayeeName
+        );
         if (accountDigitsFilter == null || accountDigitsFilter.trim().isEmpty()) {
             return base;
         }
@@ -259,6 +302,65 @@ public class TransactionRepository {
             }
         }
         return filtered;
+    }
+
+    // ---------- Categories & People Ledger ----------
+
+    public long addCustomCategory(CategoryRule rule) {
+        return dbHelper.insertCustomCategory(rule);
+    }
+
+    public boolean deleteCustomCategory(long id) {
+        return dbHelper.deleteCustomCategory(id);
+    }
+
+    public List<CategoryRule> getCustomCategories() {
+        return dbHelper.getCustomCategories();
+    }
+
+    public List<String> getAllCategoryNames(String type) {
+        Set<String> names = new LinkedHashSet<>();
+        if (Transaction.TYPE_INCOME.equalsIgnoreCase(type) || Transaction.TYPE_REFUND.equalsIgnoreCase(type)) {
+            names.addAll(Arrays.asList(
+                    "Salary", "Refund", "Money Received", "Bank Credit",
+                    "Friends & People", "Freelancing", "Business", "Investment", "Other Income"
+            ));
+        } else {
+            names.addAll(Arrays.asList(
+                    "Quick Commerce", "Online Purchases", "Food & Dining",
+                    "Medical & Health", "Travel & Transport", "Bill Payments",
+                    "Entertainment", "Friends & People", "UPI Payments",
+                    "Debit Card Payments", "ATM Withdrawals", "Other Outgoing"
+            ));
+        }
+        for (CategoryRule rule : dbHelper.getCustomCategories()) {
+            if (type == null || type.isEmpty() || rule.getType().equalsIgnoreCase(type)) {
+                names.add(rule.getName());
+            }
+        }
+        return new ArrayList<>(names);
+    }
+
+    public List<String> getAllCategoryNames() {
+        Set<String> all = new LinkedHashSet<>();
+        all.addAll(getAllCategoryNames(Transaction.TYPE_EXPENSE));
+        all.addAll(getAllCategoryNames(Transaction.TYPE_INCOME));
+        return new ArrayList<>(all);
+    }
+
+    public List<CategorySummary> getCategorySummaries(String fromDate, String toDate) {
+        List<Transaction> txns = getFilteredTransactions("All", fromDate, toDate, null, null, null);
+        return FinanceCalculator.calculateCategorySummaries(txns);
+    }
+
+    public List<PersonSummary> getPeopleSummaries(String fromDate, String toDate, String categoryFilter) {
+        List<Transaction> txns = getFilteredTransactions("All", fromDate, toDate, null, categoryFilter, null);
+        return FinanceCalculator.calculatePeopleSummaries(txns);
+    }
+
+    public List<PersonSummary> getCategoryMerchantBreakdown(String category, String fromDate, String toDate) {
+        List<Transaction> txns = getFilteredTransactions("All", fromDate, toDate, null, category, null);
+        return FinanceCalculator.calculateCategoryMerchantBreakdown(txns);
     }
 
     public FinanceCalculator.FinanceSummary getFinanceSummary() {

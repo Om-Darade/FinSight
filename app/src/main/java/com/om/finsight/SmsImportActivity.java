@@ -1,7 +1,9 @@
 package com.om.finsight;
 
 import android.Manifest;
+import android.app.DatePickerDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -27,14 +29,20 @@ import com.om.finsight.repositories.TransactionRepository;
 import com.om.finsight.utils.FormatUtils;
 import com.om.finsight.utils.UiEffects;
 
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Allows the user to sync bank SMS from the device inbox or paste an SMS message to analyze and save.
+ * Allows the user to sync bank SMS from a chosen cutoff date or paste a single SMS to analyze and save.
  */
 public class SmsImportActivity extends AppCompatActivity {
+
+    private static final String PREFS_NAME = "finsight_prefs";
+    private static final String KEY_SMS_CUTOFF_MILLIS = "sms_cutoff_millis";
 
     private TransactionRepository repository;
     private ExecutorService executor;
@@ -42,6 +50,9 @@ public class SmsImportActivity extends AppCompatActivity {
     private ViewGroup layoutSmsRoot;
     private EditText edtSmsMessage;
     private Button btnSyncInbox;
+    private Button btnSmsCutoffDate;
+    private Button btnClearSmsCutoff;
+    private TextView txtSmsSyncNote;
     private LinearLayout layoutSmsResult;
     private TextView txtResultOutcome;
     private TextView txtResultMessage;
@@ -74,6 +85,9 @@ public class SmsImportActivity extends AppCompatActivity {
         layoutSmsRoot = findViewById(R.id.layoutSmsRoot);
         edtSmsMessage = findViewById(R.id.edtSmsMessage);
         btnSyncInbox = findViewById(R.id.btnSyncInbox);
+        btnSmsCutoffDate = findViewById(R.id.btnSmsCutoffDate);
+        btnClearSmsCutoff = findViewById(R.id.btnClearSmsCutoff);
+        txtSmsSyncNote = findViewById(R.id.txtSmsSyncNote);
         layoutSmsResult = findViewById(R.id.layoutSmsResult);
         txtResultOutcome = findViewById(R.id.txtResultOutcome);
         txtResultMessage = findViewById(R.id.txtResultMessage);
@@ -84,6 +98,12 @@ public class SmsImportActivity extends AppCompatActivity {
         Button btnAnalyze = findViewById(R.id.btnAnalyzeSmsAction);
         Button btnClear = findViewById(R.id.btnClearSms);
 
+        updateCutoffUi();
+        btnSmsCutoffDate.setOnClickListener(v -> pickCutoffDate());
+        btnClearSmsCutoff.setOnClickListener(v -> {
+            saveCutoffMillis(-1L);
+            updateCutoffUi();
+        });
         btnSyncInbox.setOnClickListener(v -> startInboxSyncFlow());
         btnAnalyze.setOnClickListener(v -> analyzeAndSave());
         btnClear.setOnClickListener(v -> {
@@ -151,13 +171,71 @@ public class SmsImportActivity extends AppCompatActivity {
                 .show();
     }
 
+    private long getSavedCutoffMillis() {
+        SharedPreferences prefs = getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        return prefs.getLong(KEY_SMS_CUTOFF_MILLIS, -1L);
+    }
+
+    private void saveCutoffMillis(long millis) {
+        getApplicationContext()
+                .getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_SMS_CUTOFF_MILLIS, millis)
+                .apply();
+    }
+
+    private void updateCutoffUi() {
+        long cutoff = getSavedCutoffMillis();
+        if (cutoff > 0) {
+            String formatted = new SimpleDateFormat("dd MMM yyyy", Locale.US).format(new Date(cutoff));
+            btnSmsCutoffDate.setText("From: " + formatted);
+            btnClearSmsCutoff.setVisibility(View.VISIBLE);
+            txtSmsSyncNote.setText(
+                    "Only SMS from " + formatted + " onward will be synced. Older SMS are skipped until you change or reset this date."
+            );
+        } else {
+            btnSmsCutoffDate.setText("All dates (Last 200 SMS)");
+            btnClearSmsCutoff.setVisibility(View.GONE);
+            txtSmsSyncNote.setText(
+                    "Scans up to 200 recent SMS locally on-device. Set a start date below to skip older SMS."
+            );
+        }
+    }
+
+    private void pickCutoffDate() {
+        Calendar cal = Calendar.getInstance();
+        long saved = getSavedCutoffMillis();
+        if (saved > 0) {
+            cal.setTimeInMillis(saved);
+        }
+        new DatePickerDialog(
+                this,
+                (view, year, month, dayOfMonth) -> {
+                    Calendar chosen = Calendar.getInstance();
+                    chosen.set(year, month, dayOfMonth, 0, 0, 0);
+                    chosen.set(Calendar.MILLISECOND, 0);
+                    saveCutoffMillis(chosen.getTimeInMillis());
+                    updateCutoffUi();
+                },
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH),
+                cal.get(Calendar.DAY_OF_MONTH)
+        ).show();
+    }
+
     private void runInboxSync() {
         btnSyncInbox.setEnabled(false);
         btnSyncInbox.setText("Syncing Inbox...");
 
+        long savedCutoff = getSavedCutoffMillis();
+        Long cutoffArg = savedCutoff > 0 ? savedCutoff : null;
+        int limit = cutoffArg != null
+                ? SmsInboxReader.DATE_FILTERED_MAX_MESSAGES
+                : SmsInboxReader.DEFAULT_MAX_MESSAGES;
+
         executor.execute(() -> {
             TransactionRepository.InboxSyncSummary summary =
-                    repository.syncFromDeviceInbox(getApplicationContext(), SmsInboxReader.DEFAULT_MAX_MESSAGES);
+                    repository.syncFromDeviceInbox(getApplicationContext(), limit, cutoffArg);
 
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) {

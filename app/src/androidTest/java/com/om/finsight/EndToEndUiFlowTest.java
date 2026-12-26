@@ -42,11 +42,11 @@ public class EndToEndUiFlowTest {
 
     @Test
     public void completeUserJourneyAcrossAllScreensAndRestart() throws InterruptedException {
-        // 1. Launch MainActivity -> verify empty state and Day/Night toggle button
+        // 1. Launch MainActivity -> verify empty state, account setup prompt, and Day/Night toggle button
         try (ActivityScenario<MainActivity> main = ActivityScenario.launch(MainActivity.class)) {
             Thread.sleep(650);
             main.onActivity(activity -> {
-                assertEquals("₹ 0.00", textOf(activity, R.id.txtBalance));
+                assertEquals(View.VISIBLE, activity.findViewById(R.id.cardSetupAccounts).getVisibility());
                 assertEquals("₹ 0.00", textOf(activity, R.id.txtIncome));
                 assertEquals("₹ 0.00", textOf(activity, R.id.txtExpense));
                 assertEquals(View.VISIBLE, activity.findViewById(R.id.txtEmptyRecent).getVisibility());
@@ -131,13 +131,12 @@ public class EndToEndUiFlowTest {
         }
 
         // 5. Verify MainActivity Dashboard reflects live SQLite totals:
-        // Income = 2500 + 450 = 2950; Expenses = 300 + 500 = 800; Balance = 2150
+        // Income = 2500 + 450 = 2950; Expenses = 300 + 500 = 800
         try (ActivityScenario<MainActivity> main = ActivityScenario.launch(MainActivity.class)) {
             Thread.sleep(650);
             main.onActivity(activity -> {
                 assertEquals("₹ 2,950.00", textOf(activity, R.id.txtIncome));
                 assertEquals("₹ 800.00", textOf(activity, R.id.txtExpense));
-                assertEquals("₹ 2,150.00", textOf(activity, R.id.txtBalance));
                 assertTrue(textOf(activity, R.id.txtTransactionCount).contains("8 transactions"));
                 assertTrue(textOf(activity, R.id.txtTransactionCount).contains("4 confirmed"));
                 assertEquals(View.VISIBLE, activity.findViewById(R.id.txtReviewBanner).getVisibility());
@@ -217,7 +216,6 @@ public class EndToEndUiFlowTest {
             relaunched.onActivity(activity -> {
                 assertEquals("₹ 2,950.00", textOf(activity, R.id.txtIncome));
                 assertEquals("₹ 1,700.00", textOf(activity, R.id.txtExpense));
-                assertEquals("₹ 1,250.00", textOf(activity, R.id.txtBalance));
                 assertEquals(View.GONE, activity.findViewById(R.id.txtReviewBanner).getVisibility());
             });
         }

@@ -19,8 +19,12 @@ import com.om.finsight.repositories.TransactionRepository;
 import com.om.finsight.utils.FormatUtils;
 import com.om.finsight.utils.UiEffects;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Displays full details of a transaction and lets the user approve, update, or delete it.
+ * Displays full details of a transaction and lets the user approve, categorize,
+ * create custom categories, or delete it.
  */
 public class TransactionDetailActivity extends AppCompatActivity {
 
@@ -44,6 +48,7 @@ public class TransactionDetailActivity extends AppCompatActivity {
     private TransactionRepository repository;
     private Transaction transaction;
     private boolean userInteractedWithType = false;
+    private List<String> categoryOptions = new ArrayList<>();
 
     private TextView txtDetailTitle;
     private TextView txtDetailAmount;
@@ -51,7 +56,8 @@ public class TransactionDetailActivity extends AppCompatActivity {
     private TextView txtReviewHint;
     private Spinner spinnerDetailType;
     private Spinner spinnerDetailStatus;
-    private EditText edtDetailCategory;
+    private Spinner spinnerDetailCategory;
+    private EditText edtDetailMerchant;
     private EditText edtDetailDescription;
     private TextView txtDetailExtraFields;
     private LinearLayout layoutRawMessage;
@@ -79,18 +85,21 @@ public class TransactionDetailActivity extends AppCompatActivity {
         txtReviewHint = findViewById(R.id.txtReviewHint);
         spinnerDetailType = findViewById(R.id.spinnerDetailType);
         spinnerDetailStatus = findViewById(R.id.spinnerDetailStatus);
-        edtDetailCategory = findViewById(R.id.edtDetailCategory);
+        spinnerDetailCategory = findViewById(R.id.spinnerDetailCategory);
+        edtDetailMerchant = findViewById(R.id.edtDetailMerchant);
         edtDetailDescription = findViewById(R.id.edtDetailDescription);
         txtDetailExtraFields = findViewById(R.id.txtDetailExtraFields);
         layoutRawMessage = findViewById(R.id.layoutRawMessage);
         txtDetailRawMessage = findViewById(R.id.txtDetailRawMessage);
 
         findViewById(R.id.btnBackDetail).setOnClickListener(v -> UiEffects.finishWithSlide(this));
+        findViewById(R.id.txtNewCategoryDetail).setOnClickListener(v ->
+                CategoryDialogHelper.showAddCategoryDialog(this, repository, this::setupCategorySpinner));
 
         setupSpinner(spinnerDetailType, TYPES, transaction.getType());
         setupSpinner(spinnerDetailStatus, STATUSES, transaction.getStatus());
+        setupCategorySpinner(transaction.getCategory());
 
-        // Auto-promote NEEDS_REVIEW -> SUCCESS when user assigns a valid transaction type.
         spinnerDetailType.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long rowId) {
@@ -140,6 +149,42 @@ public class TransactionDetailActivity extends AppCompatActivity {
         }
     }
 
+    private void setupCategorySpinner(String selectedCategory) {
+        categoryOptions = repository.getAllCategoryNames();
+        if (!categoryOptions.contains("Uncategorized")) {
+            categoryOptions.add(0, "Uncategorized");
+        }
+        if (selectedCategory != null && !selectedCategory.trim().isEmpty()) {
+            boolean found = false;
+            for (String opt : categoryOptions) {
+                if (opt.equalsIgnoreCase(selectedCategory.trim())) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                categoryOptions.add(selectedCategory.trim());
+            }
+        }
+
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this,
+                R.layout.spinner_item_finsight,
+                categoryOptions
+        );
+        adapter.setDropDownViewResource(R.layout.spinner_dropdown_finsight);
+        spinnerDetailCategory.setAdapter(adapter);
+
+        if (selectedCategory != null) {
+            for (int i = 0; i < categoryOptions.size(); i++) {
+                if (categoryOptions.get(i).equalsIgnoreCase(selectedCategory.trim())) {
+                    spinnerDetailCategory.setSelection(i);
+                    break;
+                }
+            }
+        }
+    }
+
     private void populateFields() {
         txtDetailTitle.setText(transaction.getDisplayTitle());
         txtDetailAmount.setText(FormatUtils.formatSignedAmount(transaction));
@@ -149,13 +194,11 @@ public class TransactionDetailActivity extends AppCompatActivity {
                         + " • " + valueOrDash(transaction.getOrigin())
         );
 
-        txtReviewHint.setVisibility(
-                Transaction.STATUS_NEEDS_REVIEW.equalsIgnoreCase(transaction.getStatus())
-                        ? View.VISIBLE
-                        : View.GONE
-        );
+        boolean needsReview = Transaction.STATUS_NEEDS_REVIEW.equalsIgnoreCase(transaction.getStatus())
+                || "Uncategorized".equalsIgnoreCase(transaction.getCategory());
+        txtReviewHint.setVisibility(needsReview ? View.VISIBLE : View.GONE);
 
-        edtDetailCategory.setText(transaction.getCategory() != null ? transaction.getCategory() : "");
+        edtDetailMerchant.setText(transaction.getMerchant() != null ? transaction.getMerchant() : "");
         edtDetailDescription.setText(transaction.getDescription() != null ? transaction.getDescription() : "");
 
         BankAccount matched = repository.findAccountForDigits(transaction.getAccount());
@@ -164,7 +207,6 @@ public class TransactionDetailActivity extends AppCompatActivity {
                 : valueOrDash(transaction.getAccount());
 
         StringBuilder extra = new StringBuilder();
-        extra.append("Merchant: ").append(valueOrDash(transaction.getMerchant())).append("\n");
         extra.append("Payment Source: ").append(valueOrDash(transaction.getPaymentSource())).append("\n");
         extra.append("Account: ").append(accountLabel).append("\n");
         extra.append("Reference ID: ").append(valueOrDash(transaction.getReferenceId()));
@@ -181,8 +223,8 @@ public class TransactionDetailActivity extends AppCompatActivity {
     private void saveChanges() {
         String selectedType = spinnerDetailType.getSelectedItem().toString();
         String selectedStatus = spinnerDetailStatus.getSelectedItem().toString();
+        String selectedCategory = spinnerDetailCategory.getSelectedItem().toString();
 
-        // If user categorized an uncertain transaction as Income/Expense/Refund and clicked Save, promote it out of Review.
         if (Transaction.STATUS_NEEDS_REVIEW.equalsIgnoreCase(selectedStatus)
                 && !Transaction.TYPE_UNKNOWN.equalsIgnoreCase(selectedType)) {
             selectedStatus = Transaction.STATUS_SUCCESS;
@@ -190,7 +232,8 @@ public class TransactionDetailActivity extends AppCompatActivity {
 
         transaction.setType(selectedType);
         transaction.setStatus(selectedStatus);
-        transaction.setCategory(edtDetailCategory.getText().toString().trim());
+        transaction.setCategory(selectedCategory);
+        transaction.setMerchant(edtDetailMerchant.getText().toString().trim());
         transaction.setDescription(edtDetailDescription.getText().toString().trim());
 
         if (repository.updateTransaction(transaction)) {

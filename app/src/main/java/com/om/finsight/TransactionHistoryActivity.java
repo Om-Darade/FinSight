@@ -29,12 +29,15 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Displays full transaction history with All/Income/Expenses/Review, Account, and Date filters.
+ * Displays full transaction history with All/Income/Expenses/Review, Account, Category, and Date-Range filters.
  */
 public class TransactionHistoryActivity extends AppCompatActivity {
 
     public static final String EXTRA_INITIAL_FILTER = "initial_filter";
     public static final String EXTRA_ACCOUNT_DIGITS = "account_digits";
+    public static final String EXTRA_CATEGORY = "category";
+    public static final String EXTRA_FROM_DATE = "from_date";
+    public static final String EXTRA_TO_DATE = "to_date";
 
     private TransactionRepository repository;
     private TransactionAdapter adapter;
@@ -47,13 +50,18 @@ public class TransactionHistoryActivity extends AppCompatActivity {
     private MaterialButton btnFilterExpense;
     private MaterialButton btnFilterReview;
     private Spinner spinnerAccountFilter;
-    private Button btnFilterDate;
+    private Spinner spinnerCategoryFilter;
+    private Button btnFilterFromDate;
+    private Button btnFilterToDate;
     private Button btnClearDateFilter;
 
     private List<BankAccount> savedAccounts = new ArrayList<>();
+    private List<String> categoryOptions = new ArrayList<>();
     private String currentTypeFilter = "All";
-    private String currentDateFilter = null;
+    private String currentFromDate = null;
+    private String currentToDate = null;
     private String currentAccountDigits = null;
+    private String currentCategory = null;
     private boolean suppressSpinnerCallback = false;
 
     @Override
@@ -72,6 +80,12 @@ public class TransactionHistoryActivity extends AppCompatActivity {
         if (initialAcct != null && !initialAcct.trim().isEmpty()) {
             currentAccountDigits = BankAccount.normalizeDigits(initialAcct);
         }
+        String initialCat = getIntent().getStringExtra(EXTRA_CATEGORY);
+        if (initialCat != null && !initialCat.trim().isEmpty()) {
+            currentCategory = initialCat.trim();
+        }
+        currentFromDate = getIntent().getStringExtra(EXTRA_FROM_DATE);
+        currentToDate = getIntent().getStringExtra(EXTRA_TO_DATE);
 
         recyclerHistory = findViewById(R.id.recyclerHistory);
         txtHistoryEmpty = findViewById(R.id.txtHistoryEmpty);
@@ -81,7 +95,9 @@ public class TransactionHistoryActivity extends AppCompatActivity {
         btnFilterExpense = findViewById(R.id.btnFilterExpense);
         btnFilterReview = findViewById(R.id.btnFilterReview);
         spinnerAccountFilter = findViewById(R.id.spinnerAccountFilter);
-        btnFilterDate = findViewById(R.id.btnFilterDate);
+        spinnerCategoryFilter = findViewById(R.id.spinnerCategoryFilter);
+        btnFilterFromDate = findViewById(R.id.btnFilterDate);
+        btnFilterToDate = findViewById(R.id.btnFilterToDate);
         btnClearDateFilter = findViewById(R.id.btnClearDateFilter);
 
         findViewById(R.id.btnBackHistory).setOnClickListener(v -> UiEffects.finishWithSlide(this));
@@ -101,11 +117,13 @@ public class TransactionHistoryActivity extends AppCompatActivity {
         btnFilterExpense.setOnClickListener(v -> selectTypeFilter("Expenses"));
         btnFilterReview.setOnClickListener(v -> selectTypeFilter(Transaction.STATUS_NEEDS_REVIEW));
 
-        btnFilterDate.setOnClickListener(v -> pickFilterDate());
+        updateDateButtons();
+        btnFilterFromDate.setOnClickListener(v -> pickFilterDate(true));
+        btnFilterToDate.setOnClickListener(v -> pickFilterDate(false));
         btnClearDateFilter.setOnClickListener(v -> {
-            currentDateFilter = null;
-            btnFilterDate.setText("Filter by Date: Any");
-            btnClearDateFilter.setVisibility(View.GONE);
+            currentFromDate = null;
+            currentToDate = null;
+            updateDateButtons();
             loadTransactions();
         });
 
@@ -128,37 +146,72 @@ public class TransactionHistoryActivity extends AppCompatActivity {
             }
         });
 
+        spinnerCategoryFilter.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (suppressSpinnerCallback) {
+                    return;
+                }
+                if (position <= 0 || position >= categoryOptions.size()) {
+                    currentCategory = null;
+                } else {
+                    currentCategory = categoryOptions.get(position);
+                }
+                loadTransactions();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
+
         updateFilterButtonStates();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        refreshAccountSpinner();
+        refreshFilterSpinners();
         loadTransactions();
     }
 
-    private void refreshAccountSpinner() {
+    private void refreshFilterSpinners() {
+        suppressSpinnerCallback = true;
+
         savedAccounts = repository.getAllAccounts();
-        List<String> labels = new ArrayList<>();
-        labels.add("All Accounts");
-        int selectedIndex = 0;
+        List<String> acctLabels = new ArrayList<>();
+        acctLabels.add("All Accounts");
+        int acctSel = 0;
         for (int i = 0; i < savedAccounts.size(); i++) {
             BankAccount acc = savedAccounts.get(i);
-            labels.add(acc.getDisplayLabel());
+            acctLabels.add(acc.getDisplayLabel());
             if (currentAccountDigits != null && acc.matchesTransactionAccount(currentAccountDigits)) {
-                selectedIndex = i + 1;
+                acctSel = i + 1;
             }
         }
-        suppressSpinnerCallback = true;
-        ArrayAdapter<String> acctAdapter = new ArrayAdapter<>(
-                this,
-                R.layout.spinner_item_finsight,
-                labels
-        );
+        ArrayAdapter<String> acctAdapter = new ArrayAdapter<>(this, R.layout.spinner_item_finsight, acctLabels);
         acctAdapter.setDropDownViewResource(R.layout.spinner_dropdown_finsight);
         spinnerAccountFilter.setAdapter(acctAdapter);
-        spinnerAccountFilter.setSelection(selectedIndex);
+        spinnerAccountFilter.setSelection(acctSel);
+
+        categoryOptions = new ArrayList<>();
+        categoryOptions.add("All Categories");
+        categoryOptions.add("Uncategorized");
+        categoryOptions.addAll(repository.getAllCategoryNames());
+        int catSel = 0;
+        if (currentCategory != null) {
+            for (int i = 1; i < categoryOptions.size(); i++) {
+                if (categoryOptions.get(i).equalsIgnoreCase(currentCategory)) {
+                    catSel = i;
+                    break;
+                }
+            }
+        }
+        ArrayAdapter<String> catAdapter = new ArrayAdapter<>(this, R.layout.spinner_item_finsight, categoryOptions);
+        catAdapter.setDropDownViewResource(R.layout.spinner_dropdown_finsight);
+        spinnerCategoryFilter.setAdapter(catAdapter);
+        spinnerCategoryFilter.setSelection(catSel);
+
         suppressSpinnerCallback = false;
     }
 
@@ -182,14 +235,26 @@ public class TransactionHistoryActivity extends AppCompatActivity {
         button.setTextColor(textColor);
     }
 
-    private void pickFilterDate() {
+    private void updateDateButtons() {
+        btnFilterFromDate.setText(currentFromDate != null ? "From: " + currentFromDate : "From: Any");
+        btnFilterToDate.setText(currentToDate != null ? "To: " + currentToDate : "To: Any");
+        btnClearDateFilter.setVisibility(
+                (currentFromDate != null || currentToDate != null) ? View.VISIBLE : View.GONE
+        );
+    }
+
+    private void pickFilterDate(boolean isFrom) {
         Calendar cal = Calendar.getInstance();
         new DatePickerDialog(
                 this,
                 (view, year, month, dayOfMonth) -> {
-                    currentDateFilter = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth);
-                    btnFilterDate.setText("Date: " + currentDateFilter);
-                    btnClearDateFilter.setVisibility(View.VISIBLE);
+                    String iso = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth);
+                    if (isFrom) {
+                        currentFromDate = iso;
+                    } else {
+                        currentToDate = iso;
+                    }
+                    updateDateButtons();
                     loadTransactions();
                 },
                 cal.get(Calendar.YEAR),
@@ -201,8 +266,11 @@ public class TransactionHistoryActivity extends AppCompatActivity {
     private void loadTransactions() {
         List<Transaction> results = repository.getFilteredTransactions(
                 currentTypeFilter,
-                currentDateFilter,
-                currentAccountDigits
+                currentFromDate,
+                currentToDate,
+                currentAccountDigits,
+                currentCategory,
+                null
         );
         adapter.setTransactions(results);
 

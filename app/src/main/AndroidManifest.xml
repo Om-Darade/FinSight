@@ -41,6 +41,26 @@
             android:parentActivityName=".MainActivity" />
 
         <activity
+            android:name=".CategoriesActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".CategoryDetailActivity"
+            android:exported="false"
+            android:parentActivityName=".CategoriesActivity" />
+
+        <activity
+            android:name=".PeopleLedgerActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity" />
+
+        <activity
+            android:name=".PersonDetailActivity"
+            android:exported="false"
+            android:parentActivityName=".PeopleLedgerActivity" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="true">
 

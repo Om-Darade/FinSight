@@ -33,21 +33,11 @@ import java.util.Locale;
  */
 public class AddTransactionActivity extends AppCompatActivity {
 
-    private static final String[] INCOME_CATEGORIES = {
-            "Salary", "Refund", "Money Received", "Bank Credit",
-            "Freelancing", "Business", "Investment", "Other Income"
-    };
-
-    private static final String[] EXPENSE_CATEGORIES = {
-            "UPI Payments", "Debit Card Payments", "Online Purchases",
-            "Bill Payments", "ATM Withdrawals", "Food", "Travel",
-            "Shopping", "Entertainment", "Other Outgoing"
-    };
-
     private TransactionRepository repository;
 
     private EditText edtAmount;
     private EditText edtDescription;
+    private EditText edtMerchant;
     private Spinner spinnerCategory;
     private Spinner spinnerAccount;
     private Button btnPickDate;
@@ -71,7 +61,13 @@ public class AddTransactionActivity extends AppCompatActivity {
 
         edtAmount = findViewById(R.id.edtAmount);
         edtDescription = findViewById(R.id.edtDescription);
+        edtMerchant = findViewById(R.id.edtMerchant);
         spinnerCategory = findViewById(R.id.spinnerCategory);
+        findViewById(R.id.txtNewCategoryAdd).setOnClickListener(v ->
+                CategoryDialogHelper.showAddCategoryDialog(this, repository, createdName -> {
+                    updateTypeUi();
+                    selectCategory(createdName);
+                }));
         spinnerAccount = findViewById(R.id.spinnerAccount);
         btnPickDate = findViewById(R.id.btnPickDate);
         btnSave = findViewById(R.id.btnSaveTransaction);
@@ -115,10 +111,11 @@ public class AddTransactionActivity extends AppCompatActivity {
     private void setupAccountSpinner() {
         savedAccounts = repository.getAllAccounts();
         List<String> labels = new ArrayList<>();
-        labels.add("Cash / General (No Account)");
         for (BankAccount acc : savedAccounts) {
             labels.add(acc.getDisplayLabel());
         }
+        labels.add("Cash / General (No Account)");
+
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 this,
                 R.layout.spinner_item_finsight,
@@ -135,7 +132,7 @@ public class AddTransactionActivity extends AppCompatActivity {
         txtType.setTextColor(tint);
         btnSave.setBackgroundTintList(ColorStateList.valueOf(tint));
 
-        String[] categories = isIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+        List<String> categories = repository.getAllCategoryNames(transactionType);
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
                 this,
                 R.layout.spinner_item_finsight,
@@ -143,6 +140,18 @@ public class AddTransactionActivity extends AppCompatActivity {
         );
         adapter.setDropDownViewResource(R.layout.spinner_dropdown_finsight);
         spinnerCategory.setAdapter(adapter);
+    }
+
+    private void selectCategory(String name) {
+        if (name == null || spinnerCategory.getAdapter() == null) {
+            return;
+        }
+        for (int i = 0; i < spinnerCategory.getAdapter().getCount(); i++) {
+            if (name.equalsIgnoreCase(String.valueOf(spinnerCategory.getAdapter().getItem(i)))) {
+                spinnerCategory.setSelection(i);
+                break;
+            }
+        }
     }
 
     private void showDatePicker() {
@@ -195,10 +204,11 @@ public class AddTransactionActivity extends AppCompatActivity {
         }
 
         String category = spinnerCategory.getSelectedItem().toString();
+        String merchant = edtMerchant.getText().toString().trim();
         String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         int acctPos = spinnerAccount.getSelectedItemPosition();
-        String accountDigits = (acctPos > 0 && acctPos - 1 < savedAccounts.size())
-                ? savedAccounts.get(acctPos - 1).getAccountDigits()
+        String accountDigits = (acctPos >= 0 && acctPos < savedAccounts.size())
+                ? savedAccounts.get(acctPos).getAccountDigits()
                 : "";
 
         Transaction transaction = new Transaction(
@@ -206,8 +216,8 @@ public class AddTransactionActivity extends AppCompatActivity {
                 transactionType,
                 Transaction.STATUS_SUCCESS,
                 category,
-                description.isEmpty() ? category : description,
-                "",
+                description.isEmpty() ? (merchant.isEmpty() ? category : merchant) : description,
+                merchant,
                 accountDigits.isEmpty() ? "Manual" : "Bank Account",
                 "",
                 accountDigits,

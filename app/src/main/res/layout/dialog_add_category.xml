@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="22dp"
+    android:paddingTop="14dp"
+    android:paddingBottom="8dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Category Name"
+        android:textColor="@color/fs_text_secondary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/edtCustomCategoryName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/input_bg"
+        android:hint="e.g., Gym, Tuition, Pet Care"
+        android:inputType="textCapWords"
+        android:padding="12dp"
+        android:textColor="@color/fs_text_primary"
+        android:textColorHint="@color/fs_text_hint"
+        android:textSize="15sp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="Category Type"
+        android:textColor="@color/fs_text_secondary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <RadioGroup
+        android:id="@+id/radioGroupCatType"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/input_bg"
+        android:orientation="horizontal"
+        android:padding="6dp">
+
+        <RadioButton
+            android:id="@+id/radioCatExpense"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:buttonTint="@color/fs_expense"
+            android:checked="true"
+            android:text="Expense"
+            android:textColor="@color/fs_text_primary"
+            android:textStyle="bold" />
+
+        <RadioButton
+            android:id="@+id/radioCatIncome"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:buttonTint="@color/fs_income"
+            android:text="Income"
+            android:textColor="@color/fs_text_primary"
+            android:textStyle="bold" />
+    </RadioGroup>
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:text="Auto-Match SMS Keywords (optional, comma-separated)"
+        android:textColor="@color/fs_text_secondary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/edtCustomCategoryKeywords"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/input_bg"
+        android:hint="e.g., cult, gym, fitness"
+        android:inputType="text"
+        android:padding="12dp"
+        android:textColor="@color/fs_text_primary"
+        android:textColorHint="@color/fs_text_hint"
+        android:textSize="14sp" />
+
+</LinearLayout>

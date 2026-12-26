@@ -1,11 +1,17 @@
 package com.om.finsight.utils;
 
 import com.om.finsight.models.BankAccount;
+import com.om.finsight.models.CategorySummary;
+import com.om.finsight.models.PersonSummary;
 import com.om.finsight.models.Transaction;
 import com.om.finsight.validation.TransactionValidator;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Computes overall and per-account financial summaries strictly from confirmed (SUCCESS) transactions.
@@ -167,20 +173,31 @@ public class FinanceCalculator {
         int reviewCount = 0;
 
         if (transactions != null) {
-            totalCount = transactions.size();
+            boolean hasAccounts = accounts != null && !accounts.isEmpty();
             for (Transaction t : transactions) {
                 if (t == null) {
                     continue;
                 }
-                if (Transaction.STATUS_NEEDS_REVIEW.equalsIgnoreCase(t.getStatus())) {
+                if (Transaction.STATUS_NEEDS_REVIEW.equalsIgnoreCase(t.getStatus())
+                        || "Uncategorized".equalsIgnoreCase(t.getCategory())) {
+                    totalCount++;
                     reviewCount++;
-                    excludedCount++;
-                    continue;
+                    if (Transaction.STATUS_NEEDS_REVIEW.equalsIgnoreCase(t.getStatus())) {
+                        excludedCount++;
+                        continue;
+                    }
+                    // Uncategorized confirmed transactions still count toward totals if they match accounts.
                 }
                 if (!TransactionValidator.affectsFinancialTotals(t)) {
+                    totalCount++;
                     excludedCount++;
                     continue;
                 }
+                // When user has configured accounts, scope dashboard totals to those accounts or manual cash entries.
+                if (hasAccounts && !matchesAnyAccountOrManual(t, accounts)) {
+                    continue;
+                }
+                totalCount++;
                 confirmedCount++;
                 if (t.isInflow()) {
                     income += t.getAmount();
@@ -191,6 +208,19 @@ public class FinanceCalculator {
         }
 
         return new FinanceSummary(initialBalance, income, expenses, totalCount, confirmedCount, excludedCount, reviewCount);
+    }
+
+    private static boolean matchesAnyAccountOrManual(Transaction t, List<BankAccount> accounts) {
+        if (Transaction.ORIGIN_MANUAL.equalsIgnoreCase(t.getOrigin())
+                && (t.getAccount() == null || t.getAccount().trim().isEmpty())) {
+            return true;
+        }
+        for (BankAccount acc : accounts) {
+            if (acc != null && acc.matchesTransactionAccount(t.getAccount())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static List<AccountSummary> calculateAccountSummaries(
@@ -229,5 +259,120 @@ public class FinanceCalculator {
         }
 
         return summaries;
+    }
+
+    /**
+     * Groups confirmed transactions into spending/income category summaries.
+     */
+    public static List<CategorySummary> calculateCategorySummaries(List<Transaction> transactions) {
+        Map<String, double[]> totals = new LinkedHashMap<>();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+
+        if (transactions != null) {
+            for (Transaction t : transactions) {
+                if (t == null || !TransactionValidator.affectsFinancialTotals(t)) {
+                    continue;
+                }
+                String cat = (t.getCategory() != null && !t.getCategory().trim().isEmpty())
+                        ? t.getCategory().trim()
+                        : "Uncategorized";
+                double[] pair = totals.get(cat);
+                if (pair == null) {
+                    pair = new double[2]; // [0]=expense, [1]=income
+                    totals.put(cat, pair);
+                    counts.put(cat, 0);
+                }
+                if (t.isOutflow()) {
+                    pair[0] += t.getAmount();
+                } else if (t.isInflow()) {
+                    pair[1] += t.getAmount();
+                }
+                counts.put(cat, counts.get(cat) + 1);
+            }
+        }
+
+        List<CategorySummary> result = new ArrayList<>();
+        for (Map.Entry<String, double[]> entry : totals.entrySet()) {
+            double[] pair = entry.getValue();
+            result.add(new CategorySummary(entry.getKey(), pair[0], pair[1], counts.get(entry.getKey())));
+        }
+        Collections.sort(result, (a, b) -> Double.compare(
+                b.getTotalExpense() + b.getTotalIncome(),
+                a.getTotalExpense() + a.getTotalIncome()
+        ));
+        return result;
+    }
+
+    /**
+     * Aggregates confirmed transactions per payee/friend/merchant (case-insensitive).
+     */
+    public static List<PersonSummary> calculatePeopleSummaries(List<Transaction> transactions) {
+        return aggregateByLabel(transactions, false);
+    }
+
+    /**
+     * Aggregates transactions within a category into merchant/restaurant/store sub-sections,
+     * falling back to display title when merchant is absent.
+     */
+    public static List<PersonSummary> calculateCategoryMerchantBreakdown(List<Transaction> transactions) {
+        return aggregateByLabel(transactions, true);
+    }
+
+    private static List<PersonSummary> aggregateByLabel(
+            List<Transaction> transactions,
+            boolean fallbackToTitle) {
+        Map<String, String> displayNames = new LinkedHashMap<>();
+        Map<String, double[]> totals = new LinkedHashMap<>();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        Map<String, String> lastCat = new LinkedHashMap<>();
+        Map<String, String> lastDate = new LinkedHashMap<>();
+
+        if (transactions != null) {
+            for (Transaction t : transactions) {
+                if (t == null || !TransactionValidator.affectsFinancialTotals(t)) {
+                    continue;
+                }
+                String rawName = t.getMerchant();
+                if ((rawName == null || rawName.trim().isEmpty()) && fallbackToTitle) {
+                    rawName = t.getDisplayTitle();
+                }
+                if (rawName == null || rawName.trim().isEmpty()) {
+                    continue;
+                }
+                String key = rawName.trim().toLowerCase(Locale.US);
+                if (!displayNames.containsKey(key)) {
+                    displayNames.put(key, rawName.trim());
+                    totals.put(key, new double[2]); // [0]=paid, [1]=received
+                    counts.put(key, 0);
+                    lastCat.put(key, t.getCategory() != null ? t.getCategory() : "");
+                    lastDate.put(key, t.getDate() != null ? t.getDate() : "");
+                }
+                double[] pair = totals.get(key);
+                if (t.isOutflow()) {
+                    pair[0] += t.getAmount();
+                } else if (t.isInflow()) {
+                    pair[1] += t.getAmount();
+                }
+                counts.put(key, counts.get(key) + 1);
+            }
+        }
+
+        List<PersonSummary> list = new ArrayList<>();
+        for (String key : displayNames.keySet()) {
+            double[] pair = totals.get(key);
+            list.add(new PersonSummary(
+                    displayNames.get(key),
+                    pair[0],
+                    pair[1],
+                    counts.get(key),
+                    lastCat.get(key),
+                    lastDate.get(key)
+            ));
+        }
+        Collections.sort(list, (a, b) -> Double.compare(
+                b.getTotalPaid() + b.getTotalReceived(),
+                a.getTotalPaid() + a.getTotalReceived()
+        ));
+        return list;
     }
 }
